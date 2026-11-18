@@ -20,7 +20,9 @@ class AgentService:
     """Execution boundary with PostgreSQL checkpoints, memory and cross-process resume locking."""
     def __init__(self, repository, settings, model=None, tools=None, storage=None):
         self.repository, self.settings = repository, settings
-        self.model = model or (OpenAIModel(settings.openai_api_key.get_secret_value() if settings.openai_api_key else "",settings.openai_model) if settings.agent_model_provider == "openai" else RuleBasedModel())
+        self.model = model or (OpenAIModel(settings.openai_api_key.get_secret_value() if settings.openai_api_key else "",settings.openai_model,
+                                           tool_effort=settings.openai_tool_reasoning_effort,
+                                           task_effort=settings.openai_task_reasoning_effort) if settings.agent_model_provider == "openai" else RuleBasedModel())
         self.tools = tools or AgentTools(repository, settings)
         self.stack = AsyncExitStack()
         self.storage = storage if storage is not None else PostgresAgentStorage(settings)

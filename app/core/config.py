@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     agent_model_provider: Literal["rules", "openai"] = "rules"
     openai_api_key: SecretStr | None = None
     openai_model: str = ""
+    # 추론 깊이(속도). 도구 고르기는 단순 판단이라 'none'(실측 1.7→1.1초, 마무리 3.6→2.0초, 같은 선택).
+    # 조건 추출·일정 생성·성찰은 'low' (조건 추출 실측: 문장 4개 결과 동일, 14.4→7.4초).
+    # 비워 두면(.env에 빈 값) 모델 기본값. 지원하지 않는 값이면 자동으로 기본값 사용.
+    openai_tool_reasoning_effort: str | None = "none"
+    openai_task_reasoning_effort: str | None = "low"
     agent_weather_provider: Literal["demo", "openmeteo"] = "demo"
     weather_monitor_interval_seconds: int = Field(default=300, ge=0, le=86400)
     tour_api_service_key: SecretStr | None = None

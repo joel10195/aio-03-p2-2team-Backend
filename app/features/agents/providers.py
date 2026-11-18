@@ -97,15 +97,29 @@ class OpenAIModel(RuleBasedModel):
     name = "openai"
     selection_mode = "openai_function_calling"
 
-    def __init__(self, api_key: str, model: str):
+    def __init__(self, api_key: str, model: str, *, tool_effort: str | None = None, task_effort: str | None = None):
         from openai import AsyncOpenAI
         if not api_key or not model:
             raise ValueError("OPENAI_API_KEY and OPENAI_MODEL are required")
         self.client = AsyncOpenAI(api_key=api_key, timeout=30, max_retries=0)
         self.model = model
+        # 속도: 추론 깊이(reasoning effort). 도구 고르기처럼 단순한 판단은 낮게, 조건 추출·일정 생성·성찰은 따로 설정.
+        # None 이면 모델 기본값(기존 동작). 모델이 값을 지원하지 않으면 한 번 경고 없이 기본값으로 다시 호출한다.
+        self.tool_effort, self.task_effort = tool_effort, task_effort
+
+    async def _call(self, method, effort: str | None, **kwargs):
+        if effort:
+            try:
+                return await method(**kwargs, reasoning={"effort": effort})
+            except Exception as exc:  # 지원하지 않는 effort 값 → 이후로는 기본값 사용
+                if "reasoning" not in str(exc) and "effort" not in str(exc):
+                    raise
+                self.tool_effort = self.task_effort = None
+        return await method(**kwargs)
 
     async def _structured(self, schema, instructions, data):
-        response = await self.client.responses.parse(
+        response = await self._call(
+            self.client.responses.parse, self.task_effort,
             model=self.model,
             input=[{"role":"developer", "content": instructions}, {"role":"user", "content": json.dumps(data, ensure_ascii=False)}],
             text_format=schema,
@@ -120,7 +134,8 @@ class OpenAIModel(RuleBasedModel):
             "message": state["message"], "intent": state["intent"], "conditions": state["conditions"],
             "festival_id": state.get("festival_id"), "group_id": state.get("group_id"),
             "memory": state.get("context", {}), "repair": state.get("repair", {})}, ensure_ascii=False)}]
-        response = await self.client.responses.create(
+        response = await self._call(
+            self.client.responses.create, self.tool_effort,
             model=self.model, store=False, input=dialogue, tools=function_definitions(state),
             tool_choice="auto", parallel_tool_calls=False, include=["reasoning.encrypted_content"],
             instructions=("Choose read-only tools to ground this request. Use only the supplied festival_id, group_id and date. "
