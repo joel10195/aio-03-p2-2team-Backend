@@ -237,3 +237,63 @@ async def test_tool_dispatch_rejects_non_tool_methods(tmp_path):
             await tools.invoke('close',{})
         assert exc.value.code=='TOOL_NOT_ALLOWED'
     finally: await tools.close()
+
+
+# --- 리뷰 반영: 실패 로그에 키 미노출, 추론 설정 거부 시 해당 호출만 기본값 재시도 ---
+
+def _bad_request(message, param=None):
+    import httpx
+    from openai import BadRequestError
+    request = httpx.Request("POST", "https://api.openai.com/v1/responses")
+    return BadRequestError(message, response=httpx.Response(400, request=request),
+                           body={"error": {"message": message, "param": param}})
+
+
+@pytest.mark.asyncio
+async def test_reasoning_rejection_retries_only_that_call():
+    model = OpenAIModel("sk-test", "test-model", tool_effort="none", task_effort="low")
+    seen = []
+
+    async def method(**kwargs):
+        seen.append(kwargs.get("reasoning"))
+        if "reasoning" in kwargs:
+            raise _bad_request("Unsupported value: 'reasoning.effort'", "reasoning.effort")
+        return "ok"
+
+    assert await model._call(method, model.tool_effort, model="m") == "ok"
+    assert seen == [{"effort": "none"}, None]
+    assert (model.tool_effort, model.task_effort) == ("none", "low")  # 설정은 유지
+    await model.close()
+
+
+@pytest.mark.asyncio
+async def test_other_errors_are_not_retried_without_reasoning():
+    model = OpenAIModel("sk-test", "test-model", tool_effort="none")
+    calls = []
+
+    async def method(**kwargs):
+        calls.append(kwargs)
+        raise _bad_request("Invalid input", "input")
+
+    with pytest.raises(Exception):
+        await model._call(method, "none", model="m")
+    assert len(calls) == 1
+    await model.close()
+
+
+def test_failure_log_redacts_api_key(caplog):
+    import logging
+    from app.features.agents.graph import _log_failure
+    key = "sk-proj-AbCdEf1234567890xyz"
+    try:
+        try:
+            raise ValueError(f"Illegal header value b'Bearer  {key}'")
+        except ValueError as inner:
+            raise RuntimeError(f"api_key={key} rejected") from inner
+    except RuntimeError as exc:
+        with caplog.at_level(logging.ERROR, logger="app.features.agents.graph"):
+            _log_failure("parse_request", {"run_id": "run_x"}, exc)
+    text = caplog.text
+    assert "parse_request failed (run=run_x)" in text and "ValueError" in text
+    assert key not in text and "AbCdEf" not in text
+    assert all(record.exc_info is None for record in caplog.records)  # 트레이스백 미출력

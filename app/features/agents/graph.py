@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from copy import deepcopy
 from datetime import datetime, timezone
 
@@ -20,6 +21,21 @@ from .tool_registry import bound_arguments, validate_tool_request
 from .weather import needs_weather_confirmation
 
 logger = logging.getLogger(__name__)
+# 로그에 키·토큰이 남지 않도록 가린다(헤더 값 오류 메시지 등에 키가 그대로 들어갈 수 있음).
+_SECRET = re.compile(r"(?i)(bearer\s+)\S+|sk-[A-Za-z0-9_\-]{6,}|(api[_-]?key['\"]?\s*[:=]\s*['\"]?)[^\s'\",}]+")
+
+
+def _redact(text: str) -> str:
+    return _SECRET.sub(lambda m: (m.group(1) or m.group(2) or "") + "***", text)
+
+
+def _log_failure(node: str, state: dict, exc: BaseException) -> None:
+    """원인 파악용 한 줄 로그. 트레이스백·요청 헤더 없이 예외 종류와 가린 메시지만 남긴다."""
+    causes, seen = [], exc
+    while seen is not None and len(causes) < 3:
+        causes.append(f"{type(seen).__name__}: {_redact(str(seen))[:300]}")
+        seen = seen.__cause__ or seen.__context__
+    logger.error("%s failed (run=%s): %s", node, state.get("run_id"), " <- ".join(causes))
 
 
 class AgentNodes:
@@ -59,8 +75,8 @@ class AgentNodes:
             # Explicit structured fields have precedence over model extraction and memory.
             conditions = {**state["conditions"],**parsed_conditions,**state.get("explicit_conditions",{})}
             conditions = Conditions.model_validate(conditions).model_dump(mode="json",exclude_none=True)
-        except Exception:
-            logger.exception("parse_request failed (run=%s)", state.get("run_id"))
+        except Exception as exc:
+            _log_failure("parse_request", state, exc)
             return self.update(state,"parse_request",status="failed",errors=[error("MODEL_UNAVAILABLE","조건 해석에 실패했습니다. 모델 설정 또는 입력을 확인해 주세요.")])
         group = None
         requester = None
@@ -153,8 +169,8 @@ class AgentNodes:
                                errors=[error("TOOL_SELECTION_LIMIT", "도구 선택 반복 한도에 도달했습니다.")])
         try:
             decision = await self.model.choose_tools(state)
-        except Exception:
-            logger.exception("choose_tools failed (run=%s)", state.get("run_id"))
+        except Exception as exc:
+            _log_failure("choose_tools", state, exc)
             return self.update(state, "choose_tools", status="failed", tool_requests=[],
                                errors=[error("MODEL_UNAVAILABLE", "도구 선택 응답을 확인할 수 없습니다.")])
         requests = decision["calls"]
@@ -234,8 +250,8 @@ class AgentNodes:
                     return self.update(state, "generate_candidate", candidate=None, errors=[window_error])
             candidate = await self.model.generate(state)
             return self.update(state,"generate_candidate",candidate=candidate)
-        except Exception:
-            logger.exception("generate_candidate failed (run=%s)", state.get("run_id"))
+        except Exception as exc:
+            _log_failure("generate_candidate", state, exc)
             return self.update(state,"generate_candidate",candidate=None,errors=[error("MODEL_UNAVAILABLE","후보 생성에 실패했습니다. 모델 설정과 응답을 확인해야 합니다.")])
 
     async def validate_candidate(self, state):

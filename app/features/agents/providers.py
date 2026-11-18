@@ -41,6 +41,12 @@ def _repair_inferred_year(inferred: date, message: str, current_day: date) -> da
     return inferred
 
 
+def _rejects_reasoning(exc) -> bool:
+    """400 응답이 추론 설정(reasoning / reasoning.effort) 때문인지 확인한다."""
+    param = str(getattr(exc, "param", None) or "")
+    return param.startswith("reasoning") or "reasoning" in str(exc).lower()
+
+
 class ModelProvider(Protocol):
     name: str
     selection_mode: str
@@ -104,17 +110,17 @@ class OpenAIModel(RuleBasedModel):
         self.client = AsyncOpenAI(api_key=api_key, timeout=30, max_retries=0)
         self.model = model
         # 속도: 추론 깊이(reasoning effort). 도구 고르기처럼 단순한 판단은 낮게, 조건 추출·일정 생성·성찰은 따로 설정.
-        # None 이면 모델 기본값(기존 동작). 모델이 값을 지원하지 않으면 한 번 경고 없이 기본값으로 다시 호출한다.
+        # None 이면 모델 기본값(기존 동작). 모델이 추론 설정을 거부하면 그 호출만 기본값으로 다시 시도한다(설정은 유지).
         self.tool_effort, self.task_effort = tool_effort, task_effort
 
     async def _call(self, method, effort: str | None, **kwargs):
         if effort:
+            from openai import BadRequestError
             try:
                 return await method(**kwargs, reasoning={"effort": effort})
-            except Exception as exc:  # 지원하지 않는 effort 값 → 이후로는 기본값 사용
-                if "reasoning" not in str(exc) and "effort" not in str(exc):
+            except BadRequestError as exc:
+                if not _rejects_reasoning(exc):
                     raise
-                self.tool_effort = self.task_effort = None
         return await method(**kwargs)
 
     async def _structured(self, schema, instructions, data):
