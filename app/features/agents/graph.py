@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from copy import deepcopy
 from datetime import datetime, timezone
 
@@ -17,6 +18,8 @@ from .state import AgentState
 from .tools import ToolFailure
 from .tool_registry import bound_arguments, validate_tool_request
 from .weather import needs_weather_confirmation
+
+logger = logging.getLogger(__name__)
 
 
 class AgentNodes:
@@ -57,6 +60,7 @@ class AgentNodes:
             conditions = {**state["conditions"],**parsed_conditions,**state.get("explicit_conditions",{})}
             conditions = Conditions.model_validate(conditions).model_dump(mode="json",exclude_none=True)
         except Exception:
+            logger.exception("parse_request failed (run=%s)", state.get("run_id"))
             return self.update(state,"parse_request",status="failed",errors=[error("MODEL_UNAVAILABLE","조건 해석에 실패했습니다. 모델 설정 또는 입력을 확인해 주세요.")])
         group = None
         requester = None
@@ -150,6 +154,7 @@ class AgentNodes:
         try:
             decision = await self.model.choose_tools(state)
         except Exception:
+            logger.exception("choose_tools failed (run=%s)", state.get("run_id"))
             return self.update(state, "choose_tools", status="failed", tool_requests=[],
                                errors=[error("MODEL_UNAVAILABLE", "도구 선택 응답을 확인할 수 없습니다.")])
         requests = decision["calls"]
@@ -230,6 +235,7 @@ class AgentNodes:
             candidate = await self.model.generate(state)
             return self.update(state,"generate_candidate",candidate=candidate)
         except Exception:
+            logger.exception("generate_candidate failed (run=%s)", state.get("run_id"))
             return self.update(state,"generate_candidate",candidate=None,errors=[error("MODEL_UNAVAILABLE","후보 생성에 실패했습니다. 모델 설정과 응답을 확인해야 합니다.")])
 
     async def validate_candidate(self, state):
