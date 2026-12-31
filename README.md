@@ -1,12 +1,99 @@
-# FestaMate Backend
+# Fesroam (페스로움) | Backend
 
-React 프론트와 별도 레포로 관리하는 FastAPI 백엔드입니다. 기능별 API와 LangGraph 에이전트를 함께 제공합니다.
+> 가고 싶은 축제에 함께 갈 사람을 찾고, 날씨까지 확인해 모임 일정을 짜 주는 AI 에이전트 서비스
+
+**엔코아 AI 캠퍼스 · AIO 03기 · P2 Team 2 (삼각김박) · 2026.11.06–11.19**
+
+[팀 제출용 통합 저장소](https://github.com/encore-ai-campus/aio-03-p2-team2) · [Backend](https://github.com/joel10195/aio-03-p2-2team-Backend) · [Frontend](https://github.com/joel10195/aio-03-p2-2team-Frontend)
+
+- [서비스 배포 주소](https://aio-03-p2-2team-frontend.onrender.com/)
+- [백엔드 API 문서](https://aio-03-p2-2team-backend.onrender.com/docs)
+- [발표 자료](https://joel10195.github.io/aio-03-p2-ppt/)
+
+이 저장소는 Fesroam 팀 프로젝트의 백엔드 개발 저장소입니다. 프로젝트 개요와 산출물은 팀 최종 제출본을 기준으로 정리했습니다. 배포 주소는 제출 당시 기록이며 현재 서비스 가동 여부를 보장하지 않습니다.
+
+## 주요 기능
+- **AI 동행 매칭**: 챗봇으로 날짜·시간·취향을 받아 함께 갈 동행 추천 → 모집글 작성
+- **AI 모임 일정**: 참여자 가능 시간·운영시간·날씨를 조회해 일정 초안 생성 → 검증 실패 시 자가 성찰로 재생성 → 모임장 승인 후 재검증·확정
+- **날씨 위험 대응**: 비 예보 시 진행 여부를 사용자에게 확인 → 대체 축제 추천
+- 축제 탐색(TourAPI), 커뮤니티 모집글, 모임 채팅
+
+## 시스템 구성 및 에이전트 흐름
+
+```mermaid
+flowchart LR
+    UI[React / Vite] <-->|REST API| API[FastAPI]
+    API <--> DB[(Supabase PostgreSQL / Auth)]
+    API --> AG[LangGraph StateGraph]
+    AG --> T[도구 선택 및 실행]
+    T --> C[후보 생성]
+    C --> V[독립 검증]
+    V -->|오류| R[자가 성찰 및 수정]
+    R --> T
+    V -->|일정 검증 통과| A[모임장 승인]
+    A -->|승인| RV[최신 정보 재검증]
+    RV -->|정상| DB
+    AG <--> DB
+    T --> W[Open-Meteo / 축제 데이터]
+```
+
+위 구성도는 주요 일정 생성 흐름을 요약한 것입니다. 전체 14개 노드와 분기는 [에이전트 아키텍처 설계서](https://github.com/encore-ai-campus/aio-03-p2-team2/blob/main/docs/agent-architecture.md)를 참고하세요.
 
 ## 기술 스택
 
+| 분야 | 기술 |
+|---|---|
+| Frontend | React 19, Vite, JavaScript, React Router |
+| Backend | Python, FastAPI, Pydantic, uv |
+| AI Agent | LangGraph, OpenAI Function Calling |
+| Database / Auth | Supabase PostgreSQL, Supabase Auth, RLS |
+| 외부 데이터 | TourAPI, Open-Meteo |
+| 협업 및 배포 | GitHub, Git, Render |
+
+## 김민철 (joel10195) 담당 역할
+
+PM · AI 에이전트 개발 · 통합
+
+- LangGraph 에이전트 설계 및 구현(노드, 도구, 자가 성찰)
+- 프론트엔드·백엔드 PR 병합 및 검토, 제출 저장소 구성
+- 참여 날짜 저장, TourAPI 운영시간 및 날씨 도구 연동
+- 비로그인 홈 및 모집글 초안 유지 기능
+
+전체 팀원의 역할과 기여는 [팀 최종 README](https://github.com/encore-ai-campus/aio-03-p2-team2)를 참고하세요.
+
+## 제출 산출물
+| 산출물 | 위치 |
+|---|---|
+| 에이전트 아키텍처 설계서 | [docs/agent-architecture.md](https://github.com/encore-ai-campus/aio-03-p2-team2/blob/main/docs/agent-architecture.md) |
+| 에이전트 시험 결과 보고서 | [docs/agent-test-report.md](https://github.com/encore-ai-campus/aio-03-p2-team2/blob/main/docs/agent-test-report.md) |
+| 성찰 OFF/ON 평가 결과(11/19 재실행) | [docs/agent-evaluation.json](https://github.com/encore-ai-campus/aio-03-p2-team2/blob/main/docs/agent-evaluation.json) |
+| 실행 기록 원본 | [docs/runs/](https://github.com/encore-ai-campus/aio-03-p2-team2/tree/main/docs/runs/) (실제 매칭 1건 · 성찰 사례 1건) |
+| 발표 자료 | [발표 자료 보기](https://joel10195.github.io/aio-03-p2-ppt/) |
+| 발표 보충자료 | [docs/presentation-supplement.pdf](https://github.com/encore-ai-campus/aio-03-p2-team2/blob/main/docs/presentation-supplement.pdf) — 발표 자료에서 다루지 못한 성찰 OFF/ON 시험 결과·오류 수정 사례, 남은 한계와 개선 계획 (팀원별 기여는 통합 저장소의 README 참고) |
+
+이전 시험 기록은 통합 저장소의 `backend/docs/agent-test-report.md`에 보존되어 있습니다. 최종본은 위 시험 결과 보고서를 참고하세요.
+
+## 최종 제출 자료의 테스트 기록
+
+| 대상 | 결과 |
+|---|---|
+| 백엔드 | 247 passed, 7 skipped |
+| 프론트엔드 | 54 passed |
+| 에이전트 | [성찰 OFF/ON 평가 결과](https://github.com/encore-ai-campus/aio-03-p2-team2/blob/main/docs/agent-evaluation.json) |
+
+위 수치는 팀 최종 제출 README에 기록된 테스트 결과이며, 현재 개인 저장소에서 새로 실행한 결과는 아닙니다.
+
+---
+
+## 백엔드 개발 및 실행 가이드
+
+React 프론트와 별도 레포로 관리하는 FastAPI 백엔드입니다. 기능별 API와 LangGraph 에이전트를 함께 제공합니다.
+
+### 기술 스택
+
 Python 3.12+, FastAPI, uv, Supabase PostgreSQL/Auth, LangGraph를 사용합니다. OpenAI·Open-Meteo·TourAPI는 설정에 따라 사용합니다.
 
-## 실행
+### 실행
 
 기존 `.env`가 없을 때만 `.env.example`을 복사하고 설정을 입력합니다.
 
@@ -22,7 +109,7 @@ uv run python -m app --reload --host 127.0.0.1 --port 8000
 
 Windows에서는 위 실행 명령으로 psycopg에 필요한 Selector 이벤트 루프를 사용합니다.
 
-## DB·인증 설정
+### DB·인증 설정
 
 DB 담당자가 기존 스키마를 준비한 뒤 `db/supabase_auth_rls.sql`과 `docs/sql/001_agent_postgres.sql`을 검토·적용해야 합니다. SQL 파일 수정만으로 원격 Supabase가 변경되지는 않습니다. 기존 테이블 생성 SQL 전체를 다시 실행하지 않습니다.
 
@@ -41,7 +128,7 @@ DB 담당자가 기존 스키마를 준비한 뒤 `db/supabase_auth_rls.sql`과 
 
 자세한 안내: [인증 전환](docs/auth-migration.md), [에이전트 DB 설정](docs/agent-postgres.md).
 
-## 에이전트 흐름
+### 에이전트 흐름
 
 ```text
 요청 → 기억·조건 확인 → OpenAI 도구 선택 ⇄ 도구 실행·결과 전달 → 후보 생성 → 독립 검증
@@ -54,7 +141,7 @@ OpenAI 모드에서는 `choose_tools`가 Function Calling으로 다음 도구를
 
 입력·승인 대기는 LangGraph interrupt/resume과 PostgreSQL 체크포인트를 사용합니다. 승인 전 확정 일정은 유지하고, 조건이 달라지면 새 초안으로 다시 승인받습니다. 기존 일정 API도 같은 그래프를 호출하며 생성·승인 응답은 실행 객체입니다.
 
-## 실제 연동과 시뮬레이션
+### 실제 연동과 시뮬레이션
 
 | 설정 | 동작 |
 | --- | --- |
@@ -80,9 +167,9 @@ OpenAI 모드에서는 `choose_tools`가 Function Calling으로 다음 도구를
 개발 환경에서 외부 날씨 API 호출 없이 악천후 알림을 생성하는 기능으로 유지됩니다.
 설정 변경 후 백엔드를 재시작하세요. 실제 축제 API 키는 이 날씨 연동에 필요하지 않습니다.
 
-OpenAI 모드에는 `OPENAI_API_KEY`, `OPENAI_MODEL`이 필요합니다. 매칭 점수·대체 후보 정렬은 규칙 기반입니다. `DemoRepository`와 인메모리 체크포인터는 테스트에서만 명시적으로 주입합니다. 프론트의 DemoProvider/localStorage는 별도 실제 API 연동이 필요합니다.
+OpenAI 모드에는 `OPENAI_API_KEY`, `OPENAI_MODEL`이 필요합니다. 매칭 점수·대체 후보 정렬은 규칙 기반입니다. `DemoRepository`와 인메모리 체크포인터는 테스트에서만 명시적으로 주입합니다.
 
-## 폴더 구조
+### 폴더 구조
 
 ```text
 app/
@@ -104,7 +191,7 @@ scripts/                       # HTTP 시연·격리 평가
 tests/                         # 그래프·인증·저장소 테스트
 ```
 
-## 터미널 대화형 LangGraph 시험 (Auth 불필요)
+### 터미널 대화형 LangGraph 시험 (Auth 불필요)
 
 ```powershell
 uv run python -m scripts.agent_console
@@ -122,7 +209,7 @@ uv run python -m scripts.agent_console --provider rules
 
 대화형 입력 시험: 규칙 모드에서 추가 질문 후 승인, 거절, 취소, 잘못된 시간 수정, 입력 종료(EOF) 처리 5개 시나리오를 확인했습니다.
 
-## 전체 워크플로우 터미널 대화 테스트
+### 전체 워크플로우 터미널 대화 테스트
 
 ```powershell
 uv run python -m scripts.workflow_console
@@ -165,7 +252,7 @@ uv run python -m scripts.workflow_console --mode live --base-url http://127.0.0.
 
 `login`·`signup`·`token` 중 인증 방법을 선택합니다. 비밀번호와 토큰은 숨겨 입력하며 파일에 저장하지 않습니다. A와 B는 서로 다른 계정이어야 합니다. 실제 모드는 프로필·모집글·참여·일정 변경을 서버 DB에 반영하고 서버의 모델·날씨 설정을 사용합니다. 이메일 인증이 켜져 있으면 인증 후 로그인합니다. 개발 서버에서는 `simulate`로 악천후를 재현하고, 운영 서버에서는 `actual`을 선택합니다.
 
-## 테스트·시연
+### 테스트·시연
 
 ```powershell
 uv run python -m pytest tests -q
@@ -190,9 +277,9 @@ DB 통합 테스트는 별도로 준비한 시험 DB의 `TEST_AGENT_DATABASE_URL
 
 현재 병합 검증 범위와 미확인 항목은 [PR 통합 검증](docs/pr2-integration.md)에 정리했습니다. 과거 시험 결과는 각 시험 보고서에 기록되어 있습니다.
 
-## 팀에서 이어갈 작업
+### 개발 단계의 후속 작업 기록
 
-- 프론트: Supabase 로그인, JWT API 요청, 추가 질문·승인·실패 화면 연결.
+- 프론트: Supabase 로그인, JWT API 요청, 추가 질문·승인·실패 화면 연결을 개발 단계에서 검토했습니다. 최종 구현 범위는 프론트엔드 및 통합 저장소의 문서를 참고하세요.
 - 백엔드: 실제 로그인 통합 검증, 참여·위험 이벤트의 실행 연결, API 계약 조율.
 - DB: 인증·에이전트 SQL 검토 및 적용, 역할 권한·RLS 검증, 기억 보존 정책.
 - 에이전트: 실제 모델·축제 데이터 시험, 이동시간·비용 검증 확장.
